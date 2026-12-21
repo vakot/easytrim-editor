@@ -12,7 +12,10 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { useAppSelector } from "@/app/store/redux-hooks";
-import { selectHasProcessableExports } from "@/app/store/slices/editing-instances-slice";
+import {
+  selectHasProcessableExports,
+  selectImportedEditingInstances,
+} from "@/app/store/slices/editing-instances-slice";
 import {
   completeShutdown,
   listenForWindowCloseRequests,
@@ -33,6 +36,7 @@ function AppShutdownGuardDialog({ __scopeAlertDialog }: { __scopeAlertDialog?: A
   const alertDialogScope = useAppShutdownGuardDialogScope(__scopeAlertDialog);
   const { t } = useTranslation();
   const hasProcessableExports = useAppSelector(selectHasProcessableExports);
+  const hasImportedFiles = useAppSelector(selectImportedEditingInstances).length > 0;
   const [open, setOpen] = useState(false);
   const [continuation, setContinuation] = useState<WindowShutdownContinuation>();
   const pendingRequest = useRef<{ continuation?: WindowShutdownContinuation } | null>(null);
@@ -55,7 +59,7 @@ function AppShutdownGuardDialog({ __scopeAlertDialog }: { __scopeAlertDialog?: A
         return;
       }
 
-      if (hasProcessableExports) {
+      if (hasProcessableExports || hasImportedFiles) {
         pendingRequest.current = { continuation };
         setContinuation(() => continuation);
         const openAfterPreload = () => {
@@ -73,7 +77,7 @@ function AppShutdownGuardDialog({ __scopeAlertDialog }: { __scopeAlertDialog?: A
         });
       });
     },
-    [hasProcessableExports, t],
+    [hasProcessableExports, hasImportedFiles, t],
   );
 
   useEffect(() => {

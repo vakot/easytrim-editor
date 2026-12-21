@@ -6,7 +6,11 @@ import { retainWorkspaceRecoveryOnAcceptedShutdown } from "@/app/store/recovery/
 
 import { AppShutdownGuardDialog } from "../AppShutdownGuardDialog";
 
-const shutdownState = vi.hoisted(() => ({ hasProcessableExports: false }));
+const shutdownState = vi.hoisted(() => ({
+  hasProcessableExports: false,
+  importedInstances: [] as unknown[],
+}));
+
 const windowActions = vi.hoisted(() => ({
   completeShutdown: vi.fn(),
   destroyWindow: vi.fn(() => Promise.resolve()),
@@ -16,8 +20,12 @@ const windowActions = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }));
 
+vi.mock("@/app/store/slices/editing-instances-slice", () => ({
+  selectHasProcessableExports: vi.fn(() => shutdownState.hasProcessableExports),
+  selectImportedEditingInstances: vi.fn(() => shutdownState.importedInstances),
+}));
 vi.mock("@/app/store/redux-hooks", () => ({
-  useAppSelector: () => shutdownState.hasProcessableExports,
+  useAppSelector: (selector: () => unknown) => selector(),
 }));
 vi.mock("@/lib/tauri/window", () => windowActions);
 vi.mock("@easytrim-editor/ui/lazy-component", async (importOriginal) => {
@@ -38,6 +46,7 @@ describe("AppShutdownGuardDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shutdownState.hasProcessableExports = false;
+    shutdownState.importedInstances = [];
     windowActions.preloadDialog.mockResolvedValue(undefined);
     onCloseRequested = undefined;
     onShutdownRequested = undefined;
@@ -103,7 +112,25 @@ describe("AppShutdownGuardDialog", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("alertdialog")).toHaveTextContent(
-        "The active export queue is still running. Any unsaved editing data will be lost",
+        "You have imported files or active exports. Any unsaved editing data will be lost",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Exit" }));
+
+    await waitFor(() => expect(windowActions.destroyWindow).toHaveBeenCalledOnce());
+  });
+
+  it("confirms before closing when imported files exist but no exports are running", async () => {
+    shutdownState.importedInstances = [{ id: "instance-1" }];
+    const user = userEvent.setup();
+    render(<AppShutdownGuardDialog />);
+
+    await waitFor(() => expect(onCloseRequested).toBeDefined());
+    onShutdownRequested?.();
+
+    await waitFor(() =>
+      expect(screen.getByRole("alertdialog")).toHaveTextContent(
+        "You have imported files or active exports. Any unsaved editing data will be lost",
       ),
     );
     await user.click(screen.getByRole("button", { name: "Exit" }));
