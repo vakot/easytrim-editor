@@ -109,8 +109,9 @@ validates history independently from the workspace document, so missing, malform
 history is ignored while otherwise valid instances and snapshots remain recoverable. Older recovery
 documents without a history field continue to load with an empty timeline.
 
-History is written through the existing recovery save boundary and retained at accepted shutdown so
-both normal restarts and crash recovery can restore the workspace and its timeline. Restore source
+History is written through the existing recovery save boundary. The workspace is only offered for
+restore after an abnormal (crash or fatal) shutdown; a graceful shutdown clears the recovery
+candidate so the next normal start begins with an empty workspace. Restore source
 availability and stable Editing Instance identities before hydrating the committed history. Replay
 continues through the normal editor and asynchronous lifecycle adapters, so unavailable sources or
 failed external operations reject transitions without advancing the restored cursor.

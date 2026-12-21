@@ -145,11 +145,12 @@ function initializeWorkspaceRecovery(
   sessionId: string,
   previousSessionWasAbnormal: boolean,
 ): void {
-  candidate = previousSessionWasAbnormal
-    ? promoteCurrentBackupToCandidate()
-    : readRecoveryCandidate();
+  // Only promote a recovery candidate after an abnormal (crash/fatal) shutdown.
+  // A graceful shutdown means the user intentionally closed the app, so the
+  // workspace should not be offered for restore on the next normal start.
+  candidate = previousSessionWasAbnormal ? promoteCurrentBackupToCandidate() : null;
   candidateDismissed = false;
-  if (!previousSessionWasAbnormal && !candidate) clearWorkspaceRecovery();
+  if (!previousSessionWasAbnormal) clearWorkspaceRecovery();
   if (candidate) {
     diagnostics.event("workspace.recovery.available", {
       data: {

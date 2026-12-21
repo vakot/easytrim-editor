@@ -181,7 +181,7 @@ describe("workspace recovery contract", () => {
     expect(getWorkspaceRecoveryCandidate()).not.toHaveProperty("history");
   });
 
-  it("retains the workspace and history across a normal restart", async () => {
+  it("does not retain the workspace across a normal restart", async () => {
     const store = createAppStore();
     store.dispatch(editingInstancesAdded([instance("restart", firstSource)]));
     store.dispatch(
@@ -198,8 +198,7 @@ describe("workspace recovery contract", () => {
     await retainWorkspaceRecoveryOnAcceptedShutdown();
     initializeWorkspaceRecovery(createAppStore(), "next-session", false);
 
-    expect(getWorkspaceRecoveryCandidate()?.instances[0]?.id).toBe("restart");
-    expect(getWorkspaceRecoveryCandidate()?.history?.operations).toHaveLength(1);
+    expect(getWorkspaceRecoveryCandidate()).toBeNull();
   });
 
   it("preserves source order, the active current draft, settings, and completed export history", () => {
