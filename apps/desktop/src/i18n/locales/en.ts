@@ -209,8 +209,8 @@ export const en = {
     },
     shutdown: {
       confirmation: {
-        description: "The active export queue is still running. Any unsaved editing data will be lost",
-        title: "Exit while exports are running?",
+        description: "You have imported files or active exports. Any unsaved editing data will be lost",
+        title: "Exit anyway?",
       },
       errors: {
         failed: "Failed to shut down the application",

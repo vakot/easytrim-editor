@@ -38,7 +38,7 @@ function setup() {
     JSON.stringify(createWorkspaceRecoveryBackup(crashed.getState(), { sessionId: "crashed" })),
   );
   const store = createAppStore();
-  initializeWorkspaceRecovery(store, "current", true);
+  initializeWorkspaceRecovery(store, "current");
   return store;
 }
 

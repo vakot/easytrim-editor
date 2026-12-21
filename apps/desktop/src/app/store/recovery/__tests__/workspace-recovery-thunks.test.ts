@@ -88,7 +88,7 @@ function prepareCandidate(
     ),
   );
   const currentStore = createAppStore();
-  initializeWorkspaceRecovery(currentStore, "current-session", true);
+  initializeWorkspaceRecovery(currentStore, "current-session");
   return currentStore;
 }
 
@@ -178,7 +178,7 @@ describe("restorePreviousWorkspaceRequested", () => {
       ),
     );
     const store = createAppStore();
-    initializeWorkspaceRecovery(store, "current", true);
+    initializeWorkspaceRecovery(store, "current");
 
     expect(await store.dispatch(restorePreviousWorkspaceRequested())).toBe(true);
     expect(selectWorkspaceHistory(store.getState())).toMatchObject({
@@ -316,7 +316,7 @@ describe("restorePreviousWorkspaceRequested", () => {
       ),
     );
     const store = createAppStore();
-    initializeWorkspaceRecovery(store, "current", true);
+    initializeWorkspaceRecovery(store, "current");
 
     expect(await store.dispatch(restorePreviousWorkspaceRequested())).toBe(true);
     expect(selectWorkspaceHistory(store.getState())).toMatchObject({

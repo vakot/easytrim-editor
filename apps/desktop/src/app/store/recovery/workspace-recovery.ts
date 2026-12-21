@@ -9,10 +9,11 @@ import { retainWorkspaceHistory } from "@/domain/workspace-history-retention";
 import { diagnostics } from "@/lib/diagnostics";
 
 import {
-  clearWorkspaceRecovery,
   promoteCurrentBackupToCandidate,
+  readDismissedCandidateId,
   readRecoveryCandidate,
   writeCurrentBackup,
+  writeDismissedCandidateId,
 } from "./workspace-recovery.storage";
 import type {
   WorkspaceRecoveryBackup,
@@ -46,6 +47,7 @@ function notifyCandidateChanged(): void {
 function dismissWorkspaceRecoveryNotice(): void {
   if (candidateDismissed) return;
   candidateDismissed = true;
+  if (candidate) writeDismissedCandidateId(candidate.id);
   diagnostics.event("workspace.recovery.dismissed", {
     data: { backupId: candidate?.id ?? "" },
     origin: { id: "workspace-recovery-notice", type: "button" },
@@ -140,17 +142,14 @@ function createWorkspaceRecoveryBackup(
   return backup;
 }
 
-function initializeWorkspaceRecovery(
-  store: AppStore,
-  sessionId: string,
-  previousSessionWasAbnormal: boolean,
-): void {
-  candidate = previousSessionWasAbnormal
-    ? promoteCurrentBackupToCandidate()
-    : readRecoveryCandidate();
-  candidateDismissed = false;
-  if (!previousSessionWasAbnormal && !candidate) clearWorkspaceRecovery();
-  if (candidate) {
+function initializeWorkspaceRecovery(store: AppStore, sessionId: string): void {
+  // Promote the recovery candidate on every start (abnormal or normal).
+  // The notice persists until the user dismisses it or opens new files.
+  candidate = promoteCurrentBackupToCandidate();
+  // Restore persisted dismissal state: if the candidate was previously dismissed,
+  // keep it dismissed so the notice does not reappear.
+  candidateDismissed = candidate !== null && readDismissedCandidateId() === candidate.id;
+  if (candidate && !candidateDismissed) {
     diagnostics.event("workspace.recovery.available", {
       data: {
         backupId: candidate.id,
@@ -192,7 +191,8 @@ function initializeWorkspaceRecovery(
 
 async function retainWorkspaceRecoveryOnAcceptedShutdown(): Promise<void> {
   candidate = promoteCurrentBackupToCandidate();
-  candidateDismissed = false;
+  // Check if the newly promoted candidate was previously dismissed.
+  candidateDismissed = candidate !== null && readDismissedCandidateId() === candidate.id;
   notifyCandidateChanged();
 }
 

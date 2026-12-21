@@ -33,12 +33,7 @@ async function startApplication() {
     reportDiagnosticsUnavailable(error);
   }
 
-  const recovery = diagnostics.getStartupRecovery();
-  initializeWorkspaceRecovery(
-    store,
-    getCurrentDiagnosticSessionId() ?? "unknown-session",
-    recovery !== null,
-  );
+  initializeWorkspaceRecovery(store, getCurrentDiagnosticSessionId() ?? "unknown-session");
 
   const stopGlobalDiagnostics = installGlobalDiagnostics();
   const stopSourceMediaRuntime = startSourceMediaRuntime(store.dispatch);
