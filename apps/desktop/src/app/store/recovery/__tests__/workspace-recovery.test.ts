@@ -34,6 +34,7 @@ import {
   dismissWorkspaceRecoveryNotice,
   getWorkspaceRecoveryCandidate,
   initializeWorkspaceRecovery,
+  isWorkspaceRecoveryNoticeDismissed,
   RECOVERY_MAX_SERIALIZED_LENGTH,
   retainWorkspaceRecoveryOnAcceptedShutdown,
 } from "../workspace-recovery";
@@ -120,7 +121,7 @@ describe("workspace recovery contract", () => {
     expect(backup.history?.position).toBe(position - 1);
     expect(selectWorkspaceHistory(store.getState())).toEqual(originalHistory);
     localStorage.setItem(CURRENT_KEY, JSON.stringify(backup));
-    initializeWorkspaceRecovery(createAppStore(), "next", true);
+    initializeWorkspaceRecovery(createAppStore(), "next");
     expect(getWorkspaceRecoveryCandidate()?.history).toEqual(backup.history);
     expect(new WorkspaceHistory(backup.history).snapshot()).toEqual(backup.history);
   });
@@ -150,7 +151,7 @@ describe("workspace recovery contract", () => {
     const history = selectWorkspaceHistory(store.getState());
     const backup = createWorkspaceRecoveryBackup(store.getState(), { sessionId: "session" });
     localStorage.setItem(CURRENT_KEY, JSON.stringify(JSON.parse(JSON.stringify(backup))));
-    initializeWorkspaceRecovery(createAppStore(), "next", true);
+    initializeWorkspaceRecovery(createAppStore(), "next");
 
     expect(getWorkspaceRecoveryCandidate()?.history).toEqual(history);
   });
@@ -161,7 +162,7 @@ describe("workspace recovery contract", () => {
     const backup = createWorkspaceRecoveryBackup(store.getState(), { sessionId: "legacy" });
     delete (backup as { history?: unknown }).history;
     localStorage.setItem(CURRENT_KEY, JSON.stringify(backup));
-    initializeWorkspaceRecovery(createAppStore(), "next", true);
+    initializeWorkspaceRecovery(createAppStore(), "next");
 
     expect(getWorkspaceRecoveryCandidate()?.instances[0]?.id).toBe("legacy");
     expect(getWorkspaceRecoveryCandidate()).not.toHaveProperty("history");
@@ -175,13 +176,13 @@ describe("workspace recovery contract", () => {
     store.dispatch(editingInstancesAdded([instance("valid", firstSource)]));
     const backup = createWorkspaceRecoveryBackup(store.getState(), { sessionId: "session" });
     localStorage.setItem(CURRENT_KEY, JSON.stringify({ ...backup, history }));
-    initializeWorkspaceRecovery(createAppStore(), "next", true);
+    initializeWorkspaceRecovery(createAppStore(), "next");
 
     expect(getWorkspaceRecoveryCandidate()?.instances.map(({ id }) => id)).toEqual(["valid"]);
     expect(getWorkspaceRecoveryCandidate()).not.toHaveProperty("history");
   });
 
-  it("does not retain the workspace across a normal restart", async () => {
+  it("retains the workspace across a normal restart until dismissed", async () => {
     const store = createAppStore();
     store.dispatch(editingInstancesAdded([instance("restart", firstSource)]));
     store.dispatch(
@@ -194,11 +195,52 @@ describe("workspace recovery contract", () => {
         timestamp: 100,
       }),
     );
-    initializeWorkspaceRecovery(store, "session", false);
+    initializeWorkspaceRecovery(store, "session");
     await retainWorkspaceRecoveryOnAcceptedShutdown();
-    initializeWorkspaceRecovery(createAppStore(), "next-session", false);
+    initializeWorkspaceRecovery(createAppStore(), "next-session");
 
-    expect(getWorkspaceRecoveryCandidate()).toBeNull();
+    expect(getWorkspaceRecoveryCandidate()?.instances[0]?.id).toBe("restart");
+  });
+
+  it("keeps the notice dismissed across restarts after the user dismisses it", async () => {
+    // Session 1: create a backup and write it to CURRENT_KEY
+    const store1 = createAppStore();
+    store1.dispatch(editingInstancesAdded([instance("dismiss", firstSource)]));
+    const backup1 = createWorkspaceRecoveryBackup(store1.getState(), { sessionId: "session1" });
+    localStorage.setItem(CURRENT_KEY, JSON.stringify(backup1));
+
+    // Session 2: initialize, dismiss, then gracefully shut down
+    initializeWorkspaceRecovery(createAppStore(), "session2");
+    dismissWorkspaceRecoveryNotice();
+    await retainWorkspaceRecoveryOnAcceptedShutdown();
+
+    // Session 3: the candidate should still exist but remain dismissed
+    initializeWorkspaceRecovery(createAppStore(), "session3");
+
+    expect(getWorkspaceRecoveryCandidate()?.instances[0]?.id).toBe("dismiss");
+    expect(isWorkspaceRecoveryNoticeDismissed()).toBe(true);
+  });
+
+  it("shows the notice again when a new candidate appears after dismissal", async () => {
+    // Session 1: create a backup with instance "old" and dismiss it
+    const store1 = createAppStore();
+    store1.dispatch(editingInstancesAdded([instance("old", firstSource)]));
+    const backup1 = createWorkspaceRecoveryBackup(store1.getState(), { sessionId: "session1" });
+    localStorage.setItem(CURRENT_KEY, JSON.stringify(backup1));
+
+    initializeWorkspaceRecovery(createAppStore(), "session2");
+    dismissWorkspaceRecoveryNotice();
+    await retainWorkspaceRecoveryOnAcceptedShutdown();
+
+    // Session 3: a different candidate (new ID) should not be suppressed
+    const store3 = createAppStore();
+    store3.dispatch(editingInstancesAdded([instance("new", firstSource)]));
+    const backup3 = createWorkspaceRecoveryBackup(store3.getState(), { sessionId: "session3" });
+    localStorage.setItem(CURRENT_KEY, JSON.stringify(backup3));
+    initializeWorkspaceRecovery(createAppStore(), "session4");
+
+    expect(getWorkspaceRecoveryCandidate()?.instances[0]?.id).toBe("new");
+    expect(isWorkspaceRecoveryNoticeDismissed()).toBe(false);
   });
 
   it("preserves source order, the active current draft, settings, and completed export history", () => {
@@ -426,7 +468,7 @@ describe("workspace recovery contract", () => {
 
     localStorage.setItem(CURRENT_KEY, JSON.stringify(oldBackup));
 
-    initializeWorkspaceRecovery(store, "new-session", true);
+    initializeWorkspaceRecovery(store, "new-session");
     const candidate = getWorkspaceRecoveryCandidate();
     expect(candidate?.sessionId).toBe("crashed-session");
     expect(localStorage.getItem(CANDIDATE_KEY)).toBe(JSON.stringify(oldBackup));
@@ -451,7 +493,7 @@ describe("workspace recovery contract", () => {
 
     for (const sessionId of ["second-session", "third-session", "fourth-session"]) {
       const idleStore = createAppStore();
-      initializeWorkspaceRecovery(idleStore, sessionId, true);
+      initializeWorkspaceRecovery(idleStore, sessionId);
 
       expect(getWorkspaceRecoveryCandidate()?.sessionId).toBe("crashed-session");
       expect(localStorage.getItem(CANDIDATE_KEY)).toBe(JSON.stringify(oldBackup));
@@ -470,10 +512,10 @@ describe("workspace recovery contract", () => {
     );
 
     const resumedStore = createAppStore();
-    initializeWorkspaceRecovery(resumedStore, "resumed-session", true);
+    initializeWorkspaceRecovery(resumedStore, "resumed-session");
     resumedStore.dispatch(editingInstancesAdded([instance("new", secondSource)]));
 
-    initializeWorkspaceRecovery(createAppStore(), "next-session", true);
+    initializeWorkspaceRecovery(createAppStore(), "next-session");
 
     expect(getWorkspaceRecoveryCandidate()?.sessionId).toBe("resumed-session");
     expect(getWorkspaceRecoveryCandidate()?.instances.map(({ id }) => id)).toEqual(["new"]);
@@ -490,11 +532,11 @@ describe("workspace recovery contract", () => {
     );
 
     const resumedStore = createAppStore();
-    initializeWorkspaceRecovery(resumedStore, "resumed-session", true);
+    initializeWorkspaceRecovery(resumedStore, "resumed-session");
     resumedStore.dispatch(editingInstancesAdded([instance("first")]));
     resumedStore.dispatch(editingInstancesClosed(["first"]));
 
-    initializeWorkspaceRecovery(createAppStore(), "next-session", true);
+    initializeWorkspaceRecovery(createAppStore(), "next-session");
 
     expect(getWorkspaceRecoveryCandidate()).toBeNull();
     expect(localStorage.getItem(CANDIDATE_KEY)).toBeNull();
@@ -553,7 +595,7 @@ describe("workspace recovery contract", () => {
     ];
     localStorage.setItem(CURRENT_KEY, JSON.stringify(legacyBackup));
 
-    initializeWorkspaceRecovery(store, "new-session", true);
+    initializeWorkspaceRecovery(store, "new-session");
 
     const recovered = getWorkspaceRecoveryCandidate()?.instances[0];
     expect(recovered?.snapshot.audio.tracks[0]?.processing).toEqual({
@@ -661,7 +703,7 @@ describe("workspace recovery contract", () => {
     }
 
     localStorage.setItem(CURRENT_KEY, JSON.stringify({ ...backup, instances: legacyInstances }));
-    initializeWorkspaceRecovery(store, "new-session", true);
+    initializeWorkspaceRecovery(store, "new-session");
 
     const recoveredInstance = getWorkspaceRecoveryCandidate()?.instances[0];
     expect(recoveredInstance?.snapshot.audio.tracks[0]).toMatchObject({
@@ -676,7 +718,7 @@ describe("workspace recovery contract", () => {
     const store = createAppStore();
     localStorage.setItem(CURRENT_KEY, JSON.stringify({ version: 99, instances: [] }));
 
-    initializeWorkspaceRecovery(store, "new-session", true);
+    initializeWorkspaceRecovery(store, "new-session");
 
     expect(getWorkspaceRecoveryCandidate()).toBeNull();
     expect(localStorage.getItem(CANDIDATE_KEY)).toBeNull();
@@ -705,7 +747,7 @@ describe("workspace recovery contract", () => {
       Object.assign(malformedBackup.instances[0]!.gifSettings, malformed);
       localStorage.setItem(CURRENT_KEY, JSON.stringify(malformedBackup));
 
-      initializeWorkspaceRecovery(createAppStore(), "new-session", true);
+      initializeWorkspaceRecovery(createAppStore(), "new-session");
 
       expect(getWorkspaceRecoveryCandidate()).toBeNull();
       expect(localStorage.getItem(CANDIDATE_KEY)).toBeNull();

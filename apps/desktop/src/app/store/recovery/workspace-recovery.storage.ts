@@ -9,6 +9,7 @@ import type { WorkspaceRecoveryBackup } from "./workspace-recovery.types";
 
 const CURRENT_KEY = "easytrim:workspace-recovery:current";
 const CANDIDATE_KEY = "easytrim:workspace-recovery:candidate";
+const DISMISSED_KEY = "easytrim:workspace-recovery:dismissed";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -289,15 +290,43 @@ function clearWorkspaceRecovery(): void {
   try {
     localStorage.removeItem(CURRENT_KEY);
     localStorage.removeItem(CANDIDATE_KEY);
+    localStorage.removeItem(DISMISSED_KEY);
   } catch (error: unknown) {
     console.warn("[workspace-recovery] Recovery data could not be cleared", error);
   }
 }
 
+function readDismissedCandidateId(): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedCandidateId(candidateId: string): void {
+  try {
+    localStorage.setItem(DISMISSED_KEY, candidateId);
+  } catch {
+    // Storage unavailable — dismissal persistence is best-effort.
+  }
+}
+
+function clearDismissedCandidateId(): void {
+  try {
+    localStorage.removeItem(DISMISSED_KEY);
+  } catch {
+    // Storage unavailable — best-effort.
+  }
+}
+
 export {
+  clearDismissedCandidateId,
   clearWorkspaceRecovery,
   promoteCurrentBackupToCandidate,
   readCurrentBackup,
+  readDismissedCandidateId,
   readRecoveryCandidate,
   writeCurrentBackup,
+  writeDismissedCandidateId,
 };

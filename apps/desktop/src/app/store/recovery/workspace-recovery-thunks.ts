@@ -15,6 +15,7 @@ import type { AppThunk } from "../thunks/source-media-thunks";
 import { activateEditingInstanceRequested } from "../thunks/source-media-thunks";
 
 import { getWorkspaceRecoveryCandidateSnapshot } from "./workspace-recovery";
+import { clearDismissedCandidateId } from "./workspace-recovery.storage";
 import type { WorkspaceRecoveryInstance } from "./workspace-recovery.types";
 
 function toEditingInstance(instance: WorkspaceRecoveryInstance): EditingInstance {
@@ -149,6 +150,8 @@ const restorePreviousWorkspaceRequested =
           instance.exportAttempts.filter((attempt) => attempt.state.status === "completed").length,
         0,
       );
+
+      clearDismissedCandidateId();
 
       operation.complete({
         activeInstanceId,
